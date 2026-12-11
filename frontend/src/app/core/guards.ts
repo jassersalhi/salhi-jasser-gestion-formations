@@ -1,0 +1,16 @@
+import { inject } from '@angular/core';
+import { CanActivateFn, Router } from '@angular/router';
+import { AuthService } from './auth.service';
+
+/** Bonus : routes réservées aux utilisateurs connectés */
+export const authGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  return auth.isLoggedIn() || inject(Router).createUrlTree(['/login']);
+};
+
+/** Bonus : routes /admin/** réservées à l'administrateur */
+export const adminGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  if (!auth.isLoggedIn()) return inject(Router).createUrlTree(['/login']);
+  return auth.isAdmin() || inject(Router).createUrlTree(['/sessions']);
+};
