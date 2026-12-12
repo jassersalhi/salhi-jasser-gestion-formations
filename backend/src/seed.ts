@@ -1,22 +1,24 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { DataSource } from 'typeorm';
-import { LearningPath, LearningPathSession, Session, Trainer, User } from './entities';
+import { LearningPath, LearningPathSession, Registration, Session, SessionFavorite, SessionFeedback, Trainer, User } from './entities';
 
-/** Données de démonstration, insérées uniquement si la base est vide. */
+/** Comptes et contenu de démonstration, ajoutés de façon idempotente au démarrage. */
 @Injectable()
 export class SeedService implements OnApplicationBootstrap {
   constructor(private ds: DataSource) {}
 
   async onApplicationBootstrap() {
     if (await this.ds.getRepository(User).count()) {
+      await this.seedAdditionalDemoData();
       await this.seedDemoPath();
       return;
     }
     const hash = (p: string) => bcrypt.hash(p, 10);
     await this.ds.getRepository(User).save([
       { name: 'Administrateur', email: process.env.ADMIN_EMAIL || 'admin@formaclub.tn', passwordHash: await hash(process.env.ADMIN_PASSWORD || 'Admin123!'), role: 'admin' },
-      { name: 'Étudiant Démo', email: 'etudiant@formaclub.tn', passwordHash: await hash('Etudiant123!'), role: 'participant' },
+      { name: 'Étudiant Démo', email: 'etudiant@formaclub.tn', passwordHash: await hash('Etudiant123!'), role: 'participant', interests: 'Développement web, intelligence artificielle', skills: 'JavaScript, bases de Python' },
     ]);
     const trainers = await this.ds.getRepository(Trainer).save([
       { name: 'Ahmed Trabelsi', email: 'ahmed@club.tn', specialty: 'Angular & Web', bio: 'Ingénieur full-stack, passionné par Angular.' },
@@ -36,8 +38,72 @@ export class SeedService implements OnApplicationBootstrap {
       mk('Workshop API REST & Swagger', 'Web', 20, 4, 25, 0, 'Salle B12', 'Concevoir et documenter une API REST avec OpenAPI.'),
       mk('Hackathon IA (48h)', 'Data', 30, 48, 40, 2, 'Campus', 'Deux jours pour construire un prototype d’IA en équipe.'),
     ]);
+    await this.seedAdditionalDemoData();
     await this.seedDemoPath();
     new Logger('Seed').log('Base initialisée : admin@formaclub.tn / Admin123! — etudiant@formaclub.tn / Etudiant123!');
+  }
+
+  /** Complète aussi les bases déjà initialisées, sans recréer les mêmes exemples. */
+  private async seedAdditionalDemoData() {
+    const users = this.ds.getRepository(User);
+    let participant = await users.findOne({ where: { email: 'etudiant@formaclub.tn' } });
+    if (!participant) {
+      participant = await users.save(users.create({
+        name: 'Étudiant Démo', email: 'etudiant@formaclub.tn', passwordHash: await bcrypt.hash('Etudiant123!', 10), role: 'participant',
+        interests: 'Développement web, intelligence artificielle', skills: 'JavaScript, bases de Python',
+      }));
+    }
+
+    const trainerRepo = this.ds.getRepository(Trainer);
+    const trainer = await trainerRepo.findOne({ where: { email: 'ahmed@club.tn' } })
+      ?? await trainerRepo.save(trainerRepo.create({
+        name: 'Ahmed Trabelsi', email: 'ahmed@club.tn', specialty: 'Angular & Web',
+        bio: 'Ingénieur full-stack, passionné par Angular.',
+      }));
+
+    const sessionRepo = this.ds.getRepository(Session);
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const examples = [
+      { title: 'Git & GitHub : travailler en équipe', category: 'Web', offset: 3, hours: 2, capacity: 24, description: 'Branches, pull requests et résolution de conflits dans un projet collaboratif.' },
+      { title: 'UI/UX : prototyper une idée', category: 'Design', offset: 7, hours: 3, capacity: 20, description: 'Passez du besoin utilisateur à un prototype interactif et testable.' },
+      { title: 'Construire sa première API avec NestJS', category: 'Backend', offset: 11, hours: 3, capacity: 18, description: 'Créez une API structurée avec contrôleurs, services et validation.' },
+      { title: 'Découverte de la cybersécurité', category: 'Sécurité', offset: 15, hours: 2, capacity: 30, description: 'Comprendre les risques courants et adopter les bons réflexes de sécurité.' },
+      { title: 'Portfolio développeur : de zéro à publié', category: 'Carrière', offset: 19, hours: 2, capacity: 25, description: 'Préparez un portfolio clair et publiez votre premier projet.' },
+      { title: 'Data visualisation avec Python', category: 'Data', offset: 24, hours: 3, capacity: 16, description: 'Transformez un jeu de données en graphiques lisibles avec Python.' },
+      { title: 'Retour sur le dernier hackathon', category: 'Communauté', offset: -10, hours: 2, capacity: 40, description: 'Retrouvez les projets présentés par les équipes et leurs retours d’expérience.' },
+    ];
+
+    for (const item of examples) {
+      let session = await sessionRepo.findOne({ where: { title: item.title } });
+      if (!session) {
+        const startDate = new Date(now + item.offset * day);
+        session = await sessionRepo.save(sessionRepo.create({
+          title: item.title, category: item.category, description: item.description,
+          location: 'Campus · Salle B12', capacity: item.capacity, trainerId: trainer.id,
+          status: 'open', level: 'beginner', format: 'in-person',
+          startDate, endDate: new Date(startDate.getTime() + item.hours * 60 * 60 * 1000),
+        }));
+      }
+
+      // Give the demo account an upcoming QR code and a completed session with feedback.
+      const registrationRepo = this.ds.getRepository(Registration);
+      const registration = await registrationRepo.findOne({ where: { sessionId: session.id, userId: participant.id } });
+      if (!registration && (item.offset === 3 || item.offset === -10)) {
+        await registrationRepo.save(registrationRepo.create({
+          sessionId: session.id, userId: participant.id, status: 'confirmed',
+          attendance: item.offset < 0 ? 'present' : 'pending', checkInCode: randomUUID(),
+        }));
+      }
+      if (item.offset < 0) {
+        const favoriteRepo = this.ds.getRepository(SessionFavorite);
+        if (!(await favoriteRepo.findOne({ where: { userId: participant.id, sessionId: session.id } })))
+          await favoriteRepo.save(favoriteRepo.create({ userId: participant.id, sessionId: session.id }));
+        const feedbackRepo = this.ds.getRepository(SessionFeedback);
+        if (!(await feedbackRepo.findOne({ where: { userId: participant.id, sessionId: session.id } })))
+          await feedbackRepo.save(feedbackRepo.create({ userId: participant.id, sessionId: session.id, rating: 5, comment: 'Une session conviviale et très pratique. Hâte de participer à la prochaine !' }));
+      }
+    }
   }
 
   private async seedDemoPath() {

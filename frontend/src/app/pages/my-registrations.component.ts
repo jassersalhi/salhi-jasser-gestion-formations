@@ -20,7 +20,7 @@ import { ReminderService } from '../core/reminder.service';
         <tbody>
           @for (r of regs(); track r.id) {
             <tr>
-              <td><a [routerLink]="['/sessions', r.sessionId]">{{ r.session?.title }}</a>@if (r.status === 'confirmed' && r.checkInCode) { <img class="checkin-qr" [src]="qrUrl(r.checkInCode)" alt="QR code de présence à montrer à l’accueil" /> }</td>
+              <td><a [routerLink]="['/sessions', r.sessionId]">{{ r.session?.title }}</a>@if (r.status === 'confirmed' && r.checkInCode) { <div class="checkin-qr-block"><img class="checkin-qr" [src]="qrUrl(r.checkInCode)" alt="QR code de présence à montrer à l’accueil" /><a class="btn small ghost" [href]="qrDownloadUrl(r.checkInCode)" [attr.download]="'qr-presence-session-' + r.sessionId + '.png'">Télécharger le QR code</a></div> }</td>
               <td>{{ r.session?.startDate | date: 'dd/MM/yyyy HH:mm' }}</td>
               <td>{{ r.session?.location }}</td>
               <td><span class="badge" [class]="'badge ' + r.status">{{ r.status === 'confirmed' ? 'Confirmée' : 'Annulée' }}</span></td>
@@ -53,6 +53,7 @@ export class MyRegistrationsComponent implements OnInit {
     this.api.myWaitlist().subscribe((entries) => this.waitlist.set(entries));
   }
   qrUrl(code: string) { return `https://api.qrserver.com/v1/create-qr-code/?size=128x128&data=${encodeURIComponent(code)}`; }
+  qrDownloadUrl(code: string) { return `https://api.qrserver.com/v1/create-qr-code/?size=256x256&download=1&data=${encodeURIComponent(code)}`; }
   leaveWaitlist(id: number) {
     this.api.leaveWaitlist(id).subscribe({ next: () => { this.notif.success('Vous avez quitté la liste d’attente.'); this.load(); } });
   }

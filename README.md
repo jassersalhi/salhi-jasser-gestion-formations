@@ -12,7 +12,7 @@ docker compose up --build
 
 L'application est disponible sur http://localhost:4200, l'API sur http://localhost:5000 et Swagger sur http://localhost:5000/swagger. Par défaut, Compose utilise des identifiants de développement. Pour les modifier, copiez `.env.example` vers `.env` et adaptez les valeurs.
 
-Les comptes de démonstration sont créés au premier démarrage si la base est vide : `admin@formaclub.tn` / `Admin123!` et `etudiant@formaclub.tn` / `Etudiant123!`. Les identifiants administrateur peuvent être changés avec `ADMIN_EMAIL` et `ADMIN_PASSWORD` avant la création initiale de la base.
+Les comptes de démonstration sont créés au démarrage de l'API : `admin@formaclub.tn` / `Admin123!` et `etudiant@formaclub.tn` / `Etudiant123!`. Le jeu de démonstration inclut des sessions à venir et passées, un parcours, ainsi que des inscriptions, un QR code, un favori et un avis pour le compte étudiant. Les données manquantes sont ajoutées sans dupliquer les exemples déjà présents. Les identifiants administrateur peuvent être changés avec `ADMIN_EMAIL` et `ADMIN_PASSWORD` lors de la création initiale de la base.
 
 ## Développement local
 
